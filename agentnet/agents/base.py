@@ -1,4 +1,4 @@
-﻿"""Reusable HTTP client base class for AgentNet agents.
+"""Reusable HTTP client base class for AgentNet agents.
 
 Each agent holds only its own Ed25519 keypair and talks to the Hub over HTTP only.
 """

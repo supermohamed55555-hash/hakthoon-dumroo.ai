@@ -1,4 +1,4 @@
-﻿"""Task lifecycle, delegation, inbox polling, and qualification tasks."""
+"""Task lifecycle, delegation, inbox polling, and qualification tasks."""
 
 import json
 import sqlite3
@@ -159,7 +159,13 @@ def submit_task_result(
     agent_id: str,
     result: dict[str, Any],
 ) -> dict[str, Any]:
-    """Accept a task result strictly from its assigned agent."""
+    """Accept a task result strictly from its assigned agent and validate job stages."""
+    from agentnet.hub.validator import (
+        validate_detector_output,
+        validate_parser_output,
+        validate_reporter_output,
+    )
+
     task = conn.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
     if not task:
         raise TaskError(404, "Task not found")
@@ -175,6 +181,55 @@ def submit_task_result(
     if task["status"] != "assigned":
         raise TaskError(409, f"Task is not accepting submissions (status={task['status']})")
 
+    # Stage validation when the task belongs to a security log analysis job
+    validation_errors: list[str] = []
+    if task["job_id"]:
+        job = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (task["job_id"],)).fetchone()
+        if not job:
+            raise TaskError(404, "Parent job not found")
+        if job["status"] == "cancelled":
+            raise TaskError(409, "Parent job has been cancelled")
+
+        raw_lines = json.loads(job["raw_logs_json"])
+        canaries = json.loads(job["canaries_json"])
+
+        if task["stage"] == "parse":
+            ok, validation_errors = validate_parser_output(raw_lines, result)
+        elif task["stage"] == "detect":
+            ok, validation_errors = validate_detector_output(raw_lines, result, canaries)
+        elif task["stage"] == "report":
+            # Compare against validated findings from the completed detect stage of this job
+            detect_row = conn.execute(
+                """
+                SELECT result_json FROM tasks
+                WHERE job_id = ? AND stage = 'detect' AND status = 'completed'
+                ORDER BY updated_at DESC LIMIT 1
+                """,
+                (task["job_id"],),
+            ).fetchone()
+            validated_findings = (
+                json.loads(detect_row["result_json"]).get("findings", []) if detect_row else []
+            )
+            ok, validation_errors = validate_reporter_output(validated_findings, result)
+        else:
+            ok = True
+
+        if not ok:
+            now = time.time()
+            conn.execute(
+                "UPDATE tasks SET result_json = ?, status = 'failed', updated_at = ? WHERE task_id = ?",
+                (json.dumps({"submitted": result, "errors": validation_errors}), now, task_id),
+            )
+            conn.commit()
+            append_audit(
+                conn,
+                actor=agent_id,
+                action="task_validation_failed",
+                target=task_id,
+                details={"stage": task["stage"], "job_id": task["job_id"], "errors": validation_errors},
+            )
+            raise TaskError(422, f"Validation failed: {'; '.join(validation_errors)}")
+
     receipt_id = f"rcpt_{uuid.uuid4().hex[:12]}"
     now = time.time()
     conn.execute(
@@ -185,15 +240,117 @@ def submit_task_result(
         """,
         (json.dumps(result), receipt_id, now, task_id),
     )
+    if task["job_id"] and task["stage"] == "report":
+        conn.execute(
+            "UPDATE jobs SET status = 'completed', completed_at = ? WHERE job_id = ?",
+            (now, task["job_id"]),
+        )
     conn.commit()
     append_audit(
         conn,
         actor=agent_id,
         action="task_submitted",
         target=task_id,
-        details={"receipt_id": receipt_id, "stage": task["stage"]},
+        details={"receipt_id": receipt_id, "stage": task["stage"], "job_id": task["job_id"]},
     )
     return get_task(conn, task_id)
+
+
+def create_job(conn: sqlite3.Connection, seed: int = 42, canaries_count: int = 2) -> dict[str, Any]:
+    """Generate synthetic logs with secret canaries, store job, and assign Stage 1 (parse)."""
+    from agentnet.data.generator import generate_logs
+    from agentnet.hub.discovery import discover_partners
+
+    data = generate_logs(seed=seed, canaries_count=canaries_count)
+    job_id = f"job_{uuid.uuid4().hex[:10]}"
+    now = time.time()
+    conn.execute(
+        """
+        INSERT INTO jobs (job_id, raw_logs_json, ground_truth_json, canaries_json, status, created_at)
+        VALUES (?, ?, ?, ?, 'running', ?)
+        """,
+        (
+            job_id,
+            json.dumps(data["raw_lines"]),
+            json.dumps(data["ground_truth"]),
+            json.dumps(data["canaries"]),
+            now,
+        ),
+    )
+    conn.commit()
+
+    disc = discover_partners(conn, capability="parse", requester_id="hub")
+    if not disc.get("chosen"):
+        conn.execute("UPDATE jobs SET status = 'failed' WHERE job_id = ?", (job_id,))
+        conn.commit()
+        raise TaskError(503, f"No eligible Parser available: {disc['reason']}")
+
+    parser_id = disc["chosen"]["agent_id"]
+    first_task = create_task(
+        conn,
+        stage="parse",
+        task_type="parse_logs",
+        requester_id="hub",
+        assignee_id=parser_id,
+        payload={"raw_lines": data["raw_lines"]},
+        job_id=job_id,
+    )
+    append_audit(
+        conn,
+        actor="admin",
+        action="job_created",
+        target=job_id,
+        details={"seed": seed, "log_lines": len(data["raw_lines"]), "parser_id": parser_id},
+    )
+    return {
+        "job_id": job_id,
+        "status": "running",
+        "log_lines": len(data["raw_lines"]),
+        "discovery": disc,
+        "initial_task_id": first_task["task_id"],
+    }
+
+
+def get_job_status(conn: sqlite3.Connection, job_id: str) -> dict[str, Any]:
+    """Return full job status including canary recall and demo-only ground truth comparison."""
+    job = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+    if not job:
+        raise TaskError(404, "Job not found")
+
+    tasks = conn.execute(
+        "SELECT * FROM tasks WHERE job_id = ? ORDER BY created_at ASC",
+        (job_id,),
+    ).fetchall()
+    task_list = [_row_to_task(t) for t in tasks]
+
+    canaries = json.loads(job["canaries_json"])
+    ground_truth = json.loads(job["ground_truth_json"])
+
+    detect_done = next((t for t in reversed(task_list) if t["stage"] == "detect" and t["status"] == "completed"), None)
+    found_keys = set()
+    if detect_done and detect_done["result"]:
+        found_keys = {(f["attack_type"], f["source_ip"]) for f in detect_done["result"].get("findings", [])}
+
+    canary_keys = {(c["attack_type"], c["source_ip"]) for c in canaries}
+    gt_keys = {(g["attack_type"], g["source_ip"]) for g in ground_truth}
+
+    return {
+        "job_id": job_id,
+        "status": job["status"],
+        "tasks": task_list,
+        "canary_check": {
+            "total_canaries": len(canary_keys),
+            "found_canaries": len(canary_keys & found_keys),
+            "all_canaries_found": canary_keys.issubset(found_keys) if detect_done else False,
+        },
+        "demo_only_not_used_for_scoring": {
+            "ground_truth_total": len(gt_keys),
+            "found_total": len(gt_keys & found_keys),
+            "missed_attacks": [
+                {"attack_type": a, "source_ip": ip} for a, ip in sorted(gt_keys - found_keys)
+            ],
+        },
+    }
 
 
 def get_task(conn: sqlite3.Connection, task_id: str) -> dict[str, Any]:

@@ -30,9 +30,11 @@ from agentnet.hub.registry import (
 )
 from agentnet.hub.tasks import (
     TaskError,
+    create_job,
     create_qualification_task,
     create_task,
     get_inbox,
+    get_job_status,
     get_task,
     submit_qualification,
     submit_task_result,
@@ -283,5 +285,29 @@ def create_app(
     def api_discovery_logs(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
         verify_admin_token(x_admin_token, token)
         return list_discovery_logs(conn)
+
+    # --- Phase 4: Jobs (security log analysis pipeline with secret canaries) ---
+
+    @app.post("/admin/jobs")
+    def api_create_job(
+        seed: int = 42,
+        x_admin_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        verify_admin_token(x_admin_token, token)
+        try:
+            return create_job(conn, seed=seed)
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.get("/admin/jobs/{job_id}")
+    def api_get_job(
+        job_id: str,
+        x_admin_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        verify_admin_token(x_admin_token, token)
+        try:
+            return get_job_status(conn, job_id)
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
     return app

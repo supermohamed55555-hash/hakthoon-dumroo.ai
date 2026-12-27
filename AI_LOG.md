@@ -36,3 +36,16 @@ Real events only. Updated at the end of every phase.
   - Added `tests/test_phase3_discovery_tasks.py`. Ran `pytest -v`: **14 passed, 1 warning in 2.58s**.
 - **Issues / Catches:** None.
 - **Changed / Rejected:** None; waiting for user `"next"` before Phase 4.
+
+## Phase 4 — Generator, 3 Separate-Process Agents, Validator, Secret Canaries, `demo` (2026-12-27)
+- **Asked:** Continue to Phase 4.
+- **Produced:**
+  - Implemented `agentnet/llm/provider.py` (`LLMProvider` + deterministic `MockLLM`), `agentnet/data/generator.py` (RFC 5737 IPs, 4 attack types from `ATTACK_RULES`, interleaved secret canaries, harmless prompt-injection noise line), `agentnet/hub/validator.py` (parse/detect/report validators), `agentnet/agents/{parser,detector,reporter}_agent.py`, job endpoints/validation in `agentnet/hub/{tasks,app}.py`, and `python -m agentnet demo` in `agentnet/__main__.py`.
+  - Added `tests/test_phase4_pipeline.py`, including `test_honest_known_limit_canary_evasion_gets_through` proving in code that an agent finding all canaries while dropping a real attack passes Hub validation.
+  - Verified: `pytest -v` → **18 passed, 1 warning in 2.78s**.
+  - Verified: `python -m agentnet demo` → Hub + 3 separate OS agent processes completed all 3 stages, found `2/2` secret canaries and `6/6` ground truth (`demo only, not used for scoring`).
+- **Issues / Catches (real bugs fixed during testing):**
+  - Unencoded spaces in generated SQLi HTTP paths (`' OR 1=1 --`) broke the `\S+` path regex in `parse_single_line`, causing the SQLi canary to parse as `unknown`. Fixed by URL-encoding spaces (`%20`) in `generator.py` and matching both encoded/decoded patterns in validator and detector.
+  - Windows `multiprocessing` spawn failed to pickle `_run_hub_server` from `__main__.py`. Fixed by switching to `subprocess.Popen([sys.executable, "-m", "agentnet", "_hub" | "_worker", ...])` for clean cross-platform OS processes.
+  - Test helper in `test_end_to_end_pipeline_via_hub` initially sent raw stage output instead of `{"result": ...}`. Fixed test payload wrapper.
+- **Changed / Rejected:** None; waiting for user `"next"` before Phase 5.

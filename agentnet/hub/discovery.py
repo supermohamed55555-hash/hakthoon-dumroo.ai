@@ -1,4 +1,4 @@
-﻿"""Agent discovery and qualification logic.
+"""Agent discovery and qualification logic.
 
 Discovery picks eligible partners without human selection and logs WHY each partner
 was chosen (all candidates, their scores, active task counts, and the decision reason).
