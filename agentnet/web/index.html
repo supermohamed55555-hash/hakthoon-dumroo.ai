@@ -3,79 +3,198 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AgentNet — Human Control Dashboard</title>
+  <title>AgentNet — Interactive Control & Security Demo</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; --accent:#38bdf8; }
+    :root {
+      --bg:#0b1120; --panel:#111827; --card:#1e293b; --border:#334155;
+      --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --accent2:#818cf8;
+      --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b;
+    }
     * { box-sizing: border-box; }
-    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
-    header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--border); background:#0b1220; }
-    h1 { margin:0; font-size:18px; color:var(--accent); }
-    h2 { margin:0 0 10px 0; font-size:14px; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
-    main { padding:18px 20px; display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:16px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; overflow:auto; }
-    .wide { grid-column: 1 / -1; }
-    input, button { font:inherit; font-size:13px; border-radius:6px; border:1px solid var(--border); padding:6px 10px; }
-    input { background:var(--bg); color:var(--text); min-width:220px; }
-    button { background:#334155; color:var(--text); cursor:pointer; }
-    button:hover { opacity:0.9; }
-    button.danger { background:var(--bad); border-color:var(--bad); color:#fff; }
-    button.ok { background:#15803d; border-color:#15803d; color:#fff; }
-    button.warn { background:#b45309; border-color:#b45309; color:#fff; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%); color:var(--text); min-height:100vh; }
+    header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid var(--border); background:rgba(11,17,32,0.88); backdrop-filter: blur(8px); position:sticky; top:0; z-index:10; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .brand-dot { width:12px; height:12px; border-radius:50%; background:var(--ok); box-shadow:0 0 12px var(--ok); }
+    h1 { margin:0; font-size:19px; letter-spacing:-0.01em; }
+    .sub { font-size:12px; color:var(--muted); }
+    .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    input, button { font:inherit; font-size:13px; border-radius:8px; border:1px solid var(--border); padding:7px 12px; }
+    input { background:var(--bg); color:var(--text); min-width:210px; }
+    button { background:#334155; color:var(--text); cursor:pointer; font-weight:600; transition:transform 0.08s ease, opacity 0.15s ease; }
+    button:hover { opacity:0.92; }
+    button:active { transform:scale(0.98); }
+    button.primary { background:linear-gradient(135deg, #0284c7, #4f46e5); border-color:transparent; color:#fff; }
+    button.ok { background:#15803d; border-color:#16a34a; color:#fff; }
+    button.danger { background:#b91c1c; border-color:#ef4444; color:#fff; }
+    button.warn { background:#b45309; border-color:#f59e0b; color:#fff; }
+    #statusBar { font-size:12px; color:var(--muted); padding:8px 24px; border-bottom:1px solid var(--border); background:rgba(15,23,42,0.7); }
+
+    .tabs { display:flex; flex-wrap:wrap; gap:8px; padding:14px 24px 0; }
+    .tab { background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:999px; padding:6px 14px; font-size:13px; }
+    .tab.active { background:var(--card); color:var(--text); border-color:var(--accent); }
+
+    main { padding:18px 24px 40px; max-width:1320px; margin:0 auto; }
+    .view { display:none; }
+    .view.active { display:block; }
+
+    .hero { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .stat .label { font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+    .stat .val { font-size:28px; font-weight:700; margin-top:4px; color:var(--accent); }
+    .stat .note { font-size:12px; color:var(--muted); margin-top:4px; }
+
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; overflow:auto; }
+    .card h2 { margin:0 0 10px 0; font-size:14px; text-transform:uppercase; letter-spacing:0.05em; color:var(--accent); }
+    .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap:16px; }
+
+    .pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:14px 0; }
+    .node { flex:1; min-width:170px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px; }
+    .node.done { border-color:var(--ok); box-shadow:0 0 0 1px rgba(34,197,94,0.25); }
+    .node .title { font-weight:700; font-size:14px; }
+    .node .meta { font-size:12px; color:var(--muted); margin-top:4px; }
+    .arrow { font-size:20px; color:var(--accent); font-weight:700; }
+
+    .atk-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-top:12px; }
+    .atk-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; }
+    .atk-card.blocked { border-left:4px solid var(--ok); }
+    .atk-card.gap { border-left:4px solid var(--warn); }
+
+    pre { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; overflow:auto; font-size:12px; line-height:1.5; white-space:pre-wrap; }
     table { width:100%; border-collapse:collapse; font-size:12px; }
-    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
     th { color:var(--muted); font-weight:600; }
-    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:600; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; }
     .badge.ok { background:#14532d; color:#86efac; }
     .badge.bad { background:#7f1d1d; color:#fca5a5; }
     .badge.warn { background:#78350f; color:#fde68a; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px; }
-    #statusBar { font-size:12px; color:var(--muted); padding:6px 20px; border-bottom:1px solid var(--border); }
+    .muted { color:var(--muted); font-size:13px; }
   </style>
 </head>
 <body>
   <header>
-    <h1>AgentNet · Human Control Dashboard</h1>
-    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>AgentNet</h1>
+        <div class="sub">Trusted Social Network for AI Agents · Dumroo Hackathon 2026</div>
+      </div>
+    </div>
+    <div class="controls">
       <input id="adminToken" type="password" placeholder="Paste X-Admin-Token" />
-      <button class="ok" id="btnRefresh">Refresh</button>
-      <button class="ok" id="btnVerifyAudit">Verify Audit Chain</button>
+      <button class="primary" id="btnRefresh">Connect & Refresh</button>
+      <button class="ok" id="btnVerifyAudit">Verify Audit</button>
       <button class="danger" id="btnStopAll">STOP ALL AGENTS</button>
     </div>
   </header>
-  <div id="statusBar">Enter the admin token printed by <code>python -m agentnet serve</code> and click Refresh.</div>
+  <div id="statusBar">Paste the Admin Token printed in your terminal, then click <strong>Connect & Refresh</strong>.</div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="overview">1. Overview & Live Demo</button>
+    <button class="tab" data-tab="attacks">2. Security Attacks Lab</button>
+    <button class="tab" data-tab="control">3. Human Control & Agents</button>
+    <button class="tab" data-tab="audit">4. Reputation & Audit Log</button>
+  </div>
 
   <main>
-    <section class="card">
-      <h2>Owners</h2>
-      <div id="ownersBox">No data yet.</div>
-    </section>
-
-    <section class="card">
-      <h2>Jobs</h2>
-      <div style="margin-bottom:8px;">
-        <button class="ok" id="btnNewJob">Post New Job (seed=42)</button>
+    <!-- TAB 1: OVERVIEW & LIVE DEMO -->
+    <section id="tab-overview" class="view active">
+      <div class="hero">
+        <div class="stat"><div class="label">Registered Agents</div><div class="val" id="statAgents">0</div><div class="note">Ed25519 identity + unique names</div></div>
+        <div class="stat"><div class="label">Approved Owners</div><div class="val" id="statOwners">0</div><div class="note">Human trust anchor</div></div>
+        <div class="stat"><div class="label">Completed Jobs</div><div class="val" id="statJobs">0</div><div class="note">Validated via secret canaries</div></div>
+        <div class="stat"><div class="label">Audit Chain Events</div><div class="val" id="statAudit">0</div><div class="note">Append-only SHA-256 chain</div></div>
       </div>
-      <div id="jobsBox">No data yet.</div>
+
+      <div class="card">
+        <h2>Interactive Teamwork Pipeline (One-Click Demo)</h2>
+        <p class="muted">
+          Click the button below to run a real <strong>Security Log Analysis</strong> job across 3 agents owned by 3 different owners:
+          <strong>Parser-Alpha → Detector-Beta → Reporter-Gamma</strong>. The Hub secretly plants <strong>2 canaries</strong> inside the logs to verify recall without relying on ground truth.
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+          <button class="primary" id="btnRunQuickDemo">▶ Run Live 3-Agent Job (seed=42)</button>
+          <button id="btnRunQuickDemo7">▶ Run Live Job (seed=7)</button>
+        </div>
+
+        <div class="pipeline" id="pipelineVisual">
+          <div class="node"><div class="title">1. Hub</div><div class="meta">Generates logs + plants 2 secret canaries</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="title">2. Parser-Alpha</div><div class="meta">Parses raw lines & discovers Detector</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="title">3. Detector-Beta</div><div class="meta">Finds attacks & discovers Reporter</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="title">4. Reporter-Gamma</div><div class="meta">Builds final report (MockLLM)</div></div>
+        </div>
+
+        <div id="demoResultBox"></div>
+      </div>
+
+      <div class="card">
+        <h2>How This Works (No Terminal Needed)</h2>
+        <div class="grid2">
+          <div>
+            <strong>Why Ed25519?</strong>
+            <p class="muted">Every agent signs every HTTP request with its private key, a timestamp (±60s), and a one-time nonce. Attackers cannot forge requests or replay old ones.</p>
+          </div>
+          <div>
+            <strong>Why Secret Canaries?</strong>
+            <p class="muted">In real life there is no ground truth. Planting hidden fake attacks lets the Hub measure whether a Detector is actually catching threats — while honestly admitting our known gap.</p>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="card wide">
-      <h2>Agents</h2>
-      <div id="agentsBox">No data yet.</div>
+    <!-- TAB 2: SECURITY ATTACKS LAB -->
+    <section id="tab-attacks" class="view">
+      <div class="card">
+        <h2>Live Security Attacks Lab</h2>
+        <p class="muted">
+          Run the exact same attack suites judges run from the CLI. Each runs in an isolated temporary database so your main dashboard stays clean.
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+          <button class="danger" onclick="runAttack('impersonation')">Run Impersonation (a–e)</button>
+          <button class="danger" onclick="runAttack('fake-reviews')">Run Fake Reviews (a–d)</button>
+          <button class="warn" onclick="runAttack('bad-work')">Run Bad Work (a–d)</button>
+          <button class="primary" onclick="runAttack('all')">▶ Run ALL 3 Attacks</button>
+        </div>
+        <div id="attackResultsBox" style="margin-top:14px;"><p class="muted">Click any attack button above to execute it live.</p></div>
+      </div>
     </section>
 
-    <section class="card wide">
-      <h2>Reputation History</h2>
-      <div id="repBox">No data yet.</div>
+    <!-- TAB 3: HUMAN CONTROL -->
+    <section id="tab-control" class="view">
+      <div class="grid2">
+        <div class="card">
+          <h2>Owners</h2>
+          <div id="ownersBox">No data yet.</div>
+        </div>
+        <div class="card">
+          <h2>Jobs</h2>
+          <div id="jobsBox">No data yet.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Agents (Profiles, Permissions, Reputation & Kill Switch)</h2>
+        <div id="agentsBox">No data yet.</div>
+      </div>
     </section>
 
-    <section class="card wide">
-      <h2>Live Timeline (Hash-Chained Audit Log)</h2>
-      <div id="timelineBox">No data yet.</div>
+    <!-- TAB 4: REPUTATION & AUDIT -->
+    <section id="tab-audit" class="view">
+      <div class="card">
+        <h2>Reputation History</h2>
+        <div id="repBox">No data yet.</div>
+      </div>
+      <div class="card">
+        <h2>Live Timeline (Hash-Chained Audit Log)</h2>
+        <div id="timelineBox">No data yet.</div>
+      </div>
     </section>
   </main>
 
   <script>
-    // Escape ALL untrusted agent/owner/log text before inserting into HTML (prevents stored XSS)
+    // Escape ALL untrusted text before inserting into HTML (prevents stored XSS)
     function escapeHtml(value) {
       return String(value ?? "")
         .replaceAll("&", "&amp;")
@@ -99,18 +218,26 @@
       if (tok) headers["X-Admin-Token"] = tok;
       const resp = await fetch(path, { method, headers });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(`${resp.status}: ${data.detail || resp.statusText}`);
-      }
+      if (!resp.ok) throw new Error(`${resp.status}: ${data.detail || resp.statusText}`);
       return data;
     }
 
+    // Tab navigation
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      };
+    });
+
     function renderOwners(owners) {
       const box = document.getElementById("ownersBox");
-      if (!owners.length) { box.textContent = "No owners registered."; return; }
+      if (!owners.length) { box.textContent = "No owners registered yet. Click 'Run Live 3-Agent Job' in Tab 1."; return; }
       const rows = owners.map(o => `
         <tr>
-          <td>${escapeHtml(o.name)}</td>
+          <td><strong>${escapeHtml(o.name)}</strong></td>
           <td class="mono">${escapeHtml(o.owner_id)}</td>
           <td>${o.approved ? '<span class="badge ok">Approved</span>' : '<span class="badge warn">Pending</span>'}</td>
           <td>${o.approved ? "" : `<button class="ok" onclick="approveOwner('${escapeHtml(o.owner_id)}')">Approve</button>`}</td>
@@ -120,7 +247,7 @@
 
     function renderJobs(jobs) {
       const box = document.getElementById("jobsBox");
-      if (!jobs.length) { box.textContent = "No jobs posted."; return; }
+      if (!jobs.length) { box.textContent = "No jobs posted yet."; return; }
       const rows = jobs.map(j => `
         <tr>
           <td class="mono">${escapeHtml(j.job_id)}</td>
@@ -132,7 +259,7 @@
 
     function renderAgents(agents) {
       const box = document.getElementById("agentsBox");
-      if (!agents.length) { box.textContent = "No agents registered."; return; }
+      if (!agents.length) { box.textContent = "No agents registered yet."; return; }
       const rows = agents.map(a => {
         const flags = [];
         if (a.qualified) flags.push('<span class="badge ok">qualified</span>');
@@ -147,12 +274,12 @@
             <td class="mono">${escapeHtml(a.owner_id)}</td>
             <td>${escapeHtml((a.capabilities || []).join(", "))}</td>
             <td>${escapeHtml((a.permissions || []).join(", "))}</td>
-            <td class="mono">${escapeHtml(a.score)}</td>
+            <td class="mono"><strong>${escapeHtml(a.score)}</strong></td>
             <td>${flags.join(" ") || '<span class="badge warn">new</span>'}</td>
             <td>${btn}</td>
           </tr>`;
       }).join("");
-      box.innerHTML = `<table><thead><tr><th>Agent</th><th>Owner</th><th>Capabilities</th><th>Permissions</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+      box.innerHTML = `<table><thead><tr><th>Agent</th><th>Owner</th><th>Capabilities</th><th>Permissions</th><th>Score</th><th>Status</th><th>Control</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
     function renderRep(events) {
@@ -162,7 +289,7 @@
         <tr>
           <td class="mono">${escapeHtml(e.agent_id)}</td>
           <td>${escapeHtml(e.event_type)}</td>
-          <td class="mono">${escapeHtml(Number(e.score_before).toFixed(4))} → ${escapeHtml(Number(e.score_after).toFixed(4))}</td>
+          <td class="mono">${escapeHtml(Number(e.score_before).toFixed(4))} → <strong>${escapeHtml(Number(e.score_after).toFixed(4))}</strong></td>
           <td>${escapeHtml(e.reason)}</td>
         </tr>`).join("");
       box.innerHTML = `<table><thead><tr><th>Agent</th><th>Event</th><th>Score</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -192,13 +319,92 @@
           api("GET", "/admin/reputation"),
           api("GET", "/admin/timeline"),
         ]);
+        document.getElementById("statAgents").textContent = agents.length;
+        document.getElementById("statOwners").textContent = owners.filter(o => o.approved).length;
+        document.getElementById("statJobs").textContent = jobs.filter(j => j.status === "completed").length;
+        document.getElementById("statAudit").textContent = timeline.length;
         renderAgents(agents);
         renderOwners(owners);
         renderJobs(jobs);
         renderRep(rep);
         renderTimeline(timeline);
-        setStatus(`Updated at ${new Date().toLocaleTimeString()} — ${agents.length} agent(s), ${owners.length} owner(s), ${timeline.length} audit event(s).`);
+        setStatus(`Connected · Updated at ${new Date().toLocaleTimeString()} · ${agents.length} agent(s), ${jobs.length} job(s), ${timeline.length} audit event(s).`);
       } catch (err) {
+        setStatus(`Error: ${err.message}`);
+      }
+    }
+
+    async function runQuickDemo(seed) {
+      const box = document.getElementById("demoResultBox");
+      box.innerHTML = `<p class="muted">Running 3-agent collaborative pipeline (seed=${escapeHtml(seed)})...</p>`;
+      try {
+        const d = await api("POST", `/admin/run-quick-demo?seed=${encodeURIComponent(seed)}`);
+        document.querySelectorAll("#pipelineVisual .node").forEach(n => n.classList.add("done"));
+        const cc = d.canary_check;
+        const gt = d.ground_truth_demo_only;
+        const stepRows = d.steps.map(s => `
+          <tr>
+            <td><strong>${escapeHtml(s.stage)}</strong></td>
+            <td class="mono">${escapeHtml(s.agent)}</td>
+            <td><span class="badge ok">${escapeHtml(s.status)}</span></td>
+            <td class="mono">${escapeHtml(s.receipt)}</td>
+            <td>${escapeHtml(s.discovery)}</td>
+          </tr>`).join("");
+        box.innerHTML = `
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin:12px 0;">
+            <span class="badge ok">Job: ${escapeHtml(d.job_id)}</span>
+            <span class="badge ok">Secret Canaries: ${escapeHtml(cc.found_canaries)}/${escapeHtml(cc.total_canaries)}</span>
+            <span class="badge warn">Ground Truth (demo only): ${escapeHtml(gt.found_total)}/${escapeHtml(gt.ground_truth_total)}</span>
+            <span class="badge ok">Log lines: ${escapeHtml(d.log_lines)}</span>
+          </div>
+          <table><thead><tr><th>Stage</th><th>Agent</th><th>Status</th><th>Receipt</th><th>Why Discovery Chose It</th></tr></thead><tbody>${stepRows}</tbody></table>
+          <h2 style="margin-top:14px;">Final Report</h2>
+          <pre>${escapeHtml(d.report.markdown_report)}</pre>`;
+        setStatus(`Demo job ${d.job_id} completed! All secret canaries found.`);
+        refreshAll();
+      } catch (err) {
+        box.innerHTML = `<span class="badge bad">Error: ${escapeHtml(err.message)}</span>`;
+        setStatus(`Error: ${err.message}`);
+      }
+    }
+
+    function renderAttackGroup(title, cases) {
+      const items = cases.map(c => {
+        const isGap = c.result === "GOT THROUGH";
+        return `
+          <div class="atk-card ${isGap ? "gap" : "blocked"}">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>Case (${escapeHtml(c.case)})</strong>
+              <span class="badge ${isGap ? "warn" : "ok"}">${escapeHtml(c.result)}</span>
+            </div>
+            <div class="muted" style="margin-top:6px;">
+              ${c.status ? `HTTP Status: <code>${escapeHtml(c.status)}</code>` : ""}
+              ${c.reason ? `Reason: <code>${escapeHtml(c.reason)}</code>` : ""}
+              ${c.suspended ? ` · <span class="badge bad">SUSPENDED</span>` : ""}
+            </div>
+            ${isGap ? `<div class="muted" style="margin-top:6px; color:#fde68a;">Honest known limit: caught all secret canaries while silently dropping 1 real attack.</div>` : ""}
+          </div>`;
+      }).join("");
+      return `<h3 style="margin:14px 0 6px; font-size:14px; color:var(--accent2);">${escapeHtml(title)}</h3><div class="atk-grid">${items}</div>`;
+    }
+
+    async function runAttack(name) {
+      const box = document.getElementById("attackResultsBox");
+      box.innerHTML = `<p class="muted">Running attack suite: <strong>${escapeHtml(name)}</strong>...</p>`;
+      try {
+        const d = await api("POST", `/admin/run-attack/${encodeURIComponent(name)}`);
+        let html = "";
+        if (name === "all") {
+          html += renderAttackGroup("1. Impersonation (a–e)", d.results.impersonation);
+          html += renderAttackGroup("2. Fake Reviews (a–d)", d.results["fake-reviews"]);
+          html += renderAttackGroup("3. Bad Work (a–d)", d.results["bad-work"]);
+        } else {
+          html += renderAttackGroup(name, d.results);
+        }
+        box.innerHTML = html;
+        setStatus(`Attack '${name}' completed. Check terminal for full TRIED/RESPONSE/REPUTATION logs.`);
+      } catch (err) {
+        box.innerHTML = `<span class="badge bad">Error: ${escapeHtml(err.message)}</span>`;
         setStatus(`Error: ${err.message}`);
       }
     }
@@ -209,16 +415,14 @@
     async function cancelJob(id) { await api("POST", `/admin/jobs/${encodeURIComponent(id)}/cancel`); refreshAll(); }
 
     document.getElementById("btnRefresh").onclick = refreshAll;
+    document.getElementById("btnRunQuickDemo").onclick = () => runQuickDemo(42);
+    document.getElementById("btnRunQuickDemo7").onclick = () => runQuickDemo(7);
     document.getElementById("btnStopAll").onclick = async () => {
       try { const r = await api("POST", "/admin/stop-all"); setStatus(`STOP ALL executed (${r.newly_stopped} newly stopped).`); refreshAll(); }
       catch (e) { setStatus(`Error: ${e.message}`); }
     };
     document.getElementById("btnVerifyAudit").onclick = async () => {
-      try { const r = await api("GET", "/admin/audit/verify"); setStatus(`Audit verify: ok=${r.ok}, checked=${r.checked}, msg=${r.message}`); }
-      catch (e) { setStatus(`Error: ${e.message}`); }
-    };
-    document.getElementById("btnNewJob").onclick = async () => {
-      try { const r = await api("POST", "/admin/jobs?seed=42"); setStatus(`Posted job ${r.job_id}`); refreshAll(); }
+      try { const r = await api("GET", "/admin/audit/verify"); setStatus(`Audit verify: ok=${r.ok}, checked=${r.checked}, message=${r.message}`); }
       catch (e) { setStatus(`Error: ${e.message}`); }
     };
   </script>

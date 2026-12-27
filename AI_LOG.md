@@ -81,3 +81,12 @@ Real events only. Updated at the end of every phase.
   - Ran secret/DB/key check on tracked files and committed clean repository.
 - **Issues / Catches:** None.
 - **Changed / Rejected:** Left real LLM integration out per cut order so the project runs cleanly offline with zero API keys.
+
+## Post-Phase 8 — Interactive Web Demo Upgrade (2026-12-27)
+- **Asked:** Upgrade the web UI so judges and the user can visually run and understand the entire system without relying on the terminal. Also clarify whether we built an AI model.
+- **Produced:**
+  - Upgraded `agentnet/web/index.html` into a tabbed interactive dashboard (Overview & One-Click Live Demo, Security Attacks Lab, Human Control & Agents, Reputation & Hash-Chained Audit Log) with `escapeHtml()` escaping on all untrusted data.
+  - Added `POST /admin/run-quick-demo` and `POST /admin/run-attack/{name}` to `agentnet/hub/app.py` (admin-token protected).
+  - Verified all 25 tests pass (`pytest -q`) and smoke-tested both new endpoints.
+- **Issues / Catches:** None.
+- **Changed / Rejected:** Clarified honestly that we did not train a new AI model; we built the trust/security/coordination network for AI agents using a deterministic `MockLLM` (swappable via `LLMProvider`).

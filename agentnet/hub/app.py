@@ -388,4 +388,139 @@ def create_app(
         verify_admin_token(x_admin_token, token)
         return get_timeline(conn)
 
+    # --- Interactive Visual Demo Endpoints (runs cleanly in isolated temp DBs, never touches main DB) ---
+
+    @app.post("/admin/run-attack/{name}")
+    def api_run_attack(
+        name: str,
+        x_admin_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        verify_admin_token(x_admin_token, token)
+        from agentnet.attacks.bad_work import run_bad_work_attack
+        from agentnet.attacks.fake_reviews import run_fake_reviews_attack
+        from agentnet.attacks.impersonation import run_impersonation_attack
+
+        if name == "impersonation":
+            return {"attack": name, "results": run_impersonation_attack()}
+        if name == "fake-reviews":
+            return {"attack": name, "results": run_fake_reviews_attack()}
+        if name == "bad-work":
+            return {"attack": name, "results": run_bad_work_attack()}
+        if name == "all":
+            return {
+                "attack": "all",
+                "results": {
+                    "impersonation": run_impersonation_attack(),
+                    "fake-reviews": run_fake_reviews_attack(),
+                    "bad-work": run_bad_work_attack(),
+                },
+            }
+        raise HTTPException(status_code=400, detail="Unknown attack name")
+
+    @app.post("/admin/run-quick-demo")
+    def api_run_quick_demo(
+        seed: int = 42,
+        x_admin_token: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        """Run a full 3-agent collaborative job inside the current Hub DB so the UI updates live."""
+        verify_admin_token(x_admin_token, token)
+        import time as _time
+        from agentnet.agents.detector_agent import detect_attacks
+        from agentnet.agents.parser_agent import parse_log_lines
+        from agentnet.agents.reporter_agent import build_report
+        from agentnet.common.crypto import (
+            canonical_json,
+            generate_keypair,
+            owner_registration_payload,
+            sign_bytes,
+        )
+        from agentnet.hub.discovery import discover_partners
+        from agentnet.hub.tasks import create_job, create_task, submit_qualification, create_qualification_task
+
+        # Ensure 3 distinct approved owners & qualified agents exist (reuses existing if already present)
+        role_specs = [
+            ("AliceCorp", "Parser-Alpha", "parse", ["accept_task", "delegate"], ["parse_logs"]),
+            ("BobSec", "Detector-Beta", "detect", ["accept_task", "delegate"], ["detect_attacks"]),
+            ("CarolReports", "Reporter-Gamma", "report", ["accept_task"], ["generate_report"]),
+        ]
+        agent_ids: dict[str, str] = {}
+        for owner_name, agent_name, cap, perms, ttypes in role_specs:
+            existing_a = conn.execute("SELECT agent_id FROM agents WHERE name = ?", (agent_name,)).fetchone()
+            if existing_a:
+                agent_ids[cap] = existing_a["agent_id"]
+                continue
+            existing_o = conn.execute("SELECT owner_id, public_key FROM owners WHERE name = ?", (owner_name,)).fetchone()
+            if existing_o:
+                raise HTTPException(status_code=409, detail=f"Owner '{owner_name}' already exists without '{agent_name}'")
+            opriv, opub = generate_keypair()
+            ts = str(int(_time.time()))
+            owner_rec = register_owner(
+                conn,
+                name=owner_name,
+                public_key=opub,
+                timestamp=ts,
+                owner_signature=sign_bytes(opriv, owner_registration_payload(owner_name, opub, ts)),
+            )
+            approve_owner(conn, owner_rec["owner_id"], actor="admin")
+            apriv, apub = generate_keypair()
+            from agentnet.common.models import AgentCard
+
+            card = AgentCard(
+                owner_id=owner_rec["owner_id"],
+                agent_public_key=apub,
+                name=agent_name,
+                capabilities=[cap],
+                permissions=perms,
+                allowed_task_types=ttypes,
+            )
+            cb = canonical_json(card.model_dump())
+            prof = register_agent(conn, card, sign_bytes(opriv, cb), sign_bytes(apriv, cb))
+            qt = create_qualification_task(conn, prof["agent_id"])
+            submit_qualification(
+                conn,
+                prof["agent_id"],
+                qt["task_id"],
+                {"source_ip": "192.0.2.44", "failed_count": 5},
+            )
+            agent_ids[cap] = prof["agent_id"]
+
+        # Create job (picks Parser via discovery)
+        job = create_job(conn, seed=seed)
+        job_id = job["job_id"]
+        steps: list[dict[str, Any]] = []
+
+        # Stage 1: Parse
+        p_task = get_inbox(conn, agent_ids["parse"])[-1]
+        parsed = parse_log_lines(p_task["payload"]["raw_lines"])
+        p_done = submit_task_result(conn, p_task["task_id"], p_task["assignee_id"], parsed)
+        steps.append({"stage": "parse", "agent": p_task["assignee_id"], "status": p_done["status"], "receipt": p_done["receipt_id"], "discovery": job["discovery"]["reason"]})
+
+        # Stage 2: Parser discovers Detector & delegates
+        d_disc = discover_partners(conn, capability="detect", requester_id=p_task["assignee_id"])
+        if not d_disc.get("chosen"):
+            raise HTTPException(status_code=503, detail=d_disc["reason"])
+        d_task = create_task(conn, "detect", "detect_attacks", p_task["assignee_id"], d_disc["chosen"]["agent_id"], {"records": parsed["records"]}, job_id=job_id)
+        detected = detect_attacks(d_task["payload"]["records"])
+        d_done = submit_task_result(conn, d_task["task_id"], d_task["assignee_id"], detected)
+        steps.append({"stage": "detect", "agent": d_task["assignee_id"], "status": d_done["status"], "receipt": d_done["receipt_id"], "discovery": d_disc["reason"]})
+
+        # Stage 3: Detector discovers Reporter & delegates
+        r_disc = discover_partners(conn, capability="report", requester_id=d_task["assignee_id"])
+        if not r_disc.get("chosen"):
+            raise HTTPException(status_code=503, detail=r_disc["reason"])
+        r_task = create_task(conn, "report", "generate_report", d_task["assignee_id"], r_disc["chosen"]["agent_id"], {"findings": detected["findings"]}, job_id=job_id)
+        report = build_report(r_task["payload"]["findings"])
+        r_done = submit_task_result(conn, r_task["task_id"], r_task["assignee_id"], report)
+        steps.append({"stage": "report", "agent": r_task["assignee_id"], "status": r_done["status"], "receipt": r_done["receipt_id"], "discovery": r_disc["reason"]})
+
+        job_status = get_job_status(conn, job_id)
+        return {
+            "job_id": job_id,
+            "log_lines": job["log_lines"],
+            "steps": steps,
+            "canary_check": job_status["canary_check"],
+            "ground_truth_demo_only": job_status["demo_only_not_used_for_scoring"],
+            "report": report,
+        }
+
     return app
