@@ -1,4 +1,4 @@
-﻿"""Human control actions: stop/resume agents, stop all, cancel job, and dashboard queries."""
+"""Human control actions: stop/resume agents, stop all, cancel job, and dashboard queries."""
 
 import json
 import sqlite3

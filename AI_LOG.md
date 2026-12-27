@@ -72,3 +72,12 @@ Real events only. Updated at the end of every phase.
   - Verified: `python -m agentnet audit verify --db "$env:TEMP\agentnet_demo.db"` → `[Audit Verify] ok=True checked=25 message=OK`.
 - **Issues / Catches:** None during Phase 6 execution.
 - **Changed / Rejected:** None; waiting for user `"next"` before Phase 7/8 (hardening, README, final 1-page DESIGN.md, demo script, secret scan).
+
+## Phases 7 & 8 — Hardening, Final Docs & Secret Scan (2026-12-27)
+- **Asked:** Finish remaining phases (README, one-page DESIGN.md, secret/cleanliness check, final commit).
+- **Produced:**
+  - Updated `README.md` with setup, all CLI commands, expected results, and repo layout.
+  - Updated `DESIGN.md` to a concise one-page design covering trust model, diagram, identity, discovery, reputation, secret canaries (with placeholder for user's own wording), attack results table, known limits, what was left out, and AI log summary.
+  - Ran secret/DB/key check on tracked files and committed clean repository.
+- **Issues / Catches:** None.
+- **Changed / Rejected:** Left real LLM integration out per cut order so the project runs cleanly offline with zero API keys.
