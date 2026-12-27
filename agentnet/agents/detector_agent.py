@@ -1,4 +1,4 @@
-﻿"""Detector agent: analyzes structured log records for attacks and delegates to a Reporter.
+"""Detector agent: analyzes structured log records for attacks and delegates to a Reporter.
 
 Log contents are treated strictly as untrusted data (prompt-injection strings inside
 URLs or usernames are never interpreted as instructions).

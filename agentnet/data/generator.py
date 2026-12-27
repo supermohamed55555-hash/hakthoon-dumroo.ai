@@ -1,4 +1,4 @@
-﻿"""Synthetic security log generator with secret canaries.
+"""Synthetic security log generator with secret canaries.
 
 Uses RFC 5737 documentation-only IP ranges:
   - 192.0.2.0/24

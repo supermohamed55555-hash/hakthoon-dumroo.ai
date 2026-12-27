@@ -1,4 +1,4 @@
-﻿"""Deterministic parsing helper and stage validators for the Hub.
+"""Deterministic parsing helper and stage validators for the Hub.
 
 Every stage (parse, detect, report) is validated by the Hub before the next stage runs.
 For detection, the Hub judges:

@@ -49,3 +49,14 @@ Real events only. Updated at the end of every phase.
   - Windows `multiprocessing` spawn failed to pickle `_run_hub_server` from `__main__.py`. Fixed by switching to `subprocess.Popen([sys.executable, "-m", "agentnet", "_hub" | "_worker", ...])` for clean cross-platform OS processes.
   - Test helper in `test_end_to_end_pipeline_via_hub` initially sent raw stage output instead of `{"result": ...}`. Fixed test payload wrapper.
 - **Changed / Rejected:** None; waiting for user `"next"` before Phase 5.
+
+## Phase 5 — Reputation Engine & 3 Runnable Attacks (2026-12-27)
+- **Asked:** Continue to Phase 5.
+- **Produced:**
+  - Implemented `agentnet/hub/reputation.py` (base formula `(good + 1) / (good + bad + 4)`, failure = 3 bad, review cap `±0.10`, reviewer weight `max(0, score - 0.25)`, same-owner/unapproved/missing-receipt/duplicate/owner-pair checks, sender-only penalty on rejected reviews, auto-suspension at `<= 0.10` after `>= 2` failures).
+  - Integrated reputation updates and task reassignment into `agentnet/hub/tasks.py` and added `POST /reviews` and `GET /admin/reputation` to `agentnet/hub/app.py`.
+  - Implemented all 3 runnable attack suites (`agentnet/attacks/impersonation.py`, `fake_reviews.py`, `bad_work.py`) and wired `python -m agentnet attack <impersonation|fake-reviews|bad-work|all>` in `agentnet/__main__.py`.
+  - Added `tests/test_phase5_reputation_attacks.py`. Ran `pytest -v`: **22 passed, 1 warning in 4.29s**.
+  - Ran `python -m agentnet attack all`: Impersonation a–e BLOCKED, Fake Reviews a–d BLOCKED, Bad Work a–c BLOCKED (with reassignment and suspension at `0.10`), and Bad Work (d) truthfully reported as `GOT THROUGH`.
+- **Issues / Catches:** None during Phase 5 test execution.
+- **Changed / Rejected:** None; waiting for user `"next"` before Phase 6.

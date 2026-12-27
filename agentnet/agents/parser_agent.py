@@ -1,4 +1,4 @@
-﻿"""Parser agent: converts raw log lines into structured records and delegates to a Detector."""
+"""Parser agent: converts raw log lines into structured records and delegates to a Detector."""
 
 import time
 from typing import Any

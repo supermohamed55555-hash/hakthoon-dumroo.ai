@@ -172,6 +172,9 @@ def main() -> None:
     demo_p.add_argument("--seed", type=int, default=42)
     demo_p.add_argument("--port", type=int, default=8010)
 
+    atk_p = sub.add_parser("attack", help="Run security attacks against AgentNet.")
+    atk_p.add_argument("name", choices=("impersonation", "fake-reviews", "bad-work", "all"))
+
     # Internal subprocess helpers (cross-platform, no multiprocessing spawn pickling)
     hub_p = sub.add_parser("_hub")
     hub_p.add_argument("--db", required=True)
@@ -185,6 +188,17 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "demo":
         run_demo(seed=args.seed, port=args.port)
+    elif args.command == "attack":
+        from agentnet.attacks.bad_work import run_bad_work_attack
+        from agentnet.attacks.fake_reviews import run_fake_reviews_attack
+        from agentnet.attacks.impersonation import run_impersonation_attack
+
+        if args.name in ("impersonation", "all"):
+            run_impersonation_attack()
+        if args.name in ("fake-reviews", "all"):
+            run_fake_reviews_attack()
+        if args.name in ("bad-work", "all"):
+            run_bad_work_attack()
     elif args.command == "_hub":
         app = create_app(db_path=args.db, admin_token=os.environ.get("AGENTNET_ADMIN_TOKEN"))
         uvicorn.run(app, host=DEFAULT_HOST, port=args.port, log_level="warning")

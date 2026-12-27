@@ -1,4 +1,4 @@
-﻿"""LLMProvider interface with deterministic MockLLM (default, no API key required)."""
+"""LLMProvider interface with deterministic MockLLM (default, no API key required)."""
 
 from abc import ABC, abstractmethod
 from typing import Any

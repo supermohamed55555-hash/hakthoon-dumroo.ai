@@ -1,4 +1,4 @@
-﻿"""Reporter agent: turns validated findings into JSON + concise Markdown report."""
+"""Reporter agent: turns validated findings into JSON + concise Markdown report."""
 
 import time
 from typing import Any

@@ -170,6 +170,14 @@ def submit_task_result(
     if not task:
         raise TaskError(404, "Task not found")
     if task["assignee_id"] != agent_id:
+        from agentnet.hub.reputation import record_failure
+
+        record_failure(
+            conn,
+            agent_id,
+            task_id,
+            f"Authenticated abuse: submitted result for task assigned to {task['assignee_id']}",
+        )
         append_audit(
             conn,
             actor=agent_id,
@@ -215,20 +223,76 @@ def submit_task_result(
             ok = True
 
         if not ok:
+            from agentnet.config import MAX_STAGE_RETRIES
+            from agentnet.hub.discovery import discover_partners
+            from agentnet.hub.reputation import record_failure
+
             now = time.time()
             conn.execute(
                 "UPDATE tasks SET result_json = ?, status = 'failed', updated_at = ? WHERE task_id = ?",
                 (json.dumps({"submitted": result, "errors": validation_errors}), now, task_id),
             )
             conn.commit()
+            penalty = record_failure(
+                conn,
+                agent_id,
+                task_id,
+                f"Stage '{task['stage']}' validation failed: {'; '.join(validation_errors)}",
+            )
             append_audit(
                 conn,
                 actor=agent_id,
                 action="task_validation_failed",
                 target=task_id,
-                details={"stage": task["stage"], "job_id": task["job_id"], "errors": validation_errors},
+                details={
+                    "stage": task["stage"],
+                    "job_id": task["job_id"],
+                    "errors": validation_errors,
+                    "score_after": penalty["score_after"],
+                    "suspended": penalty["suspended"],
+                },
             )
-            raise TaskError(422, f"Validation failed: {'; '.join(validation_errors)}")
+            # Reassign to another eligible agent if retries remain
+            reassigned_to = None
+            if int(task["retries"]) < MAX_STAGE_RETRIES:
+                cap_map = {"parse": "parse", "detect": "detect", "report": "report"}
+                cap = cap_map.get(task["stage"])
+                if cap:
+                    disc = discover_partners(conn, capability=cap, requester_id=agent_id)
+                    if disc.get("chosen"):
+                        reassigned_to = disc["chosen"]["agent_id"]
+                        new_tid = f"task_{uuid.uuid4().hex[:12]}"
+                        conn.execute(
+                            """
+                            INSERT INTO tasks (
+                                task_id, job_id, stage, task_type, requester_id, assignee_id,
+                                payload_json, status, retries, created_at, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, 'assigned', ?, ?, ?)
+                            """,
+                            (
+                                new_tid,
+                                task["job_id"],
+                                task["stage"],
+                                task["task_type"],
+                                task["requester_id"],
+                                reassigned_to,
+                                task["payload_json"],
+                                int(task["retries"]) + 1,
+                                now,
+                                now,
+                            ),
+                        )
+                        conn.commit()
+                        append_audit(
+                            conn,
+                            actor="hub",
+                            action="task_reassigned",
+                            target=reassigned_to,
+                            details={"failed_task_id": task_id, "new_task_id": new_tid, "stage": task["stage"]},
+                        )
+            extra = f" | reassigned_to={reassigned_to}" if reassigned_to else ""
+            raise TaskError(422, f"Validation failed: {'; '.join(validation_errors)}{extra}")
 
     receipt_id = f"rcpt_{uuid.uuid4().hex[:12]}"
     now = time.time()
@@ -246,6 +310,9 @@ def submit_task_result(
             (now, task["job_id"]),
         )
     conn.commit()
+    from agentnet.hub.reputation import record_good_task
+
+    record_good_task(conn, agent_id, task_id, task["stage"])
     append_audit(
         conn,
         actor=agent_id,

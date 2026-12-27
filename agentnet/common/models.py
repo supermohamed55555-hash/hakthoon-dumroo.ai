@@ -65,3 +65,9 @@ class DelegateTaskRequest(BaseModel):
 
 class SubmitTaskRequest(BaseModel):
     result: dict
+
+
+class ReviewRequest(BaseModel):
+    target_id: str = Field(..., min_length=1)
+    receipt_id: str | None = None
+    rating: float = Field(..., ge=1.0, le=5.0)

@@ -14,6 +14,7 @@ from agentnet.common.models import (
     DiscoverRequest,
     OwnerRegisterRequest,
     QualificationSubmitRequest,
+    ReviewRequest,
     SubmitTaskRequest,
 )
 from agentnet.config import DEFAULT_DB_PATH
@@ -28,6 +29,7 @@ from agentnet.hub.registry import (
     register_agent,
     register_owner,
 )
+from agentnet.hub.reputation import list_reputation_events, submit_review
 from agentnet.hub.tasks import (
     TaskError,
     create_job,
@@ -309,5 +311,35 @@ def create_app(
             return get_job_status(conn, job_id)
         except TaskError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    # --- Phase 5: Peer Reviews & Reputation History ---
+
+    @app.post("/reviews")
+    async def api_submit_review(request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+            required_permission="review",
+        )
+        req = ReviewRequest.model_validate(json.loads(body.decode("utf-8")))
+        try:
+            return submit_review(
+                conn,
+                reviewer_id=agent["agent_id"],
+                target_id=req.target_id,
+                receipt_id=req.receipt_id,
+                rating=req.rating,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/admin/reputation")
+    def api_reputation_history(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+        verify_admin_token(x_admin_token, token)
+        return list_reputation_events(conn)
 
     return app
