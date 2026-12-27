@@ -1,1 +1,226 @@
-﻿<!doctype html><html><head><meta charset="utf-8"><title>AgentNet</title></head><body><h1>AgentNet Dashboard (Phase 6)</h1></body></html>
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentNet — Human Control Dashboard</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; --accent:#38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--border); background:#0b1220; }
+    h1 { margin:0; font-size:18px; color:var(--accent); }
+    h2 { margin:0 0 10px 0; font-size:14px; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
+    main { padding:18px 20px; display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; overflow:auto; }
+    .wide { grid-column: 1 / -1; }
+    input, button { font:inherit; font-size:13px; border-radius:6px; border:1px solid var(--border); padding:6px 10px; }
+    input { background:var(--bg); color:var(--text); min-width:220px; }
+    button { background:#334155; color:var(--text); cursor:pointer; }
+    button:hover { opacity:0.9; }
+    button.danger { background:var(--bad); border-color:var(--bad); color:#fff; }
+    button.ok { background:#15803d; border-color:#15803d; color:#fff; }
+    button.warn { background:#b45309; border-color:#b45309; color:#fff; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; }
+    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:600; }
+    .badge.ok { background:#14532d; color:#86efac; }
+    .badge.bad { background:#7f1d1d; color:#fca5a5; }
+    .badge.warn { background:#78350f; color:#fde68a; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px; }
+    #statusBar { font-size:12px; color:var(--muted); padding:6px 20px; border-bottom:1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AgentNet · Human Control Dashboard</h1>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+      <input id="adminToken" type="password" placeholder="Paste X-Admin-Token" />
+      <button class="ok" id="btnRefresh">Refresh</button>
+      <button class="ok" id="btnVerifyAudit">Verify Audit Chain</button>
+      <button class="danger" id="btnStopAll">STOP ALL AGENTS</button>
+    </div>
+  </header>
+  <div id="statusBar">Enter the admin token printed by <code>python -m agentnet serve</code> and click Refresh.</div>
+
+  <main>
+    <section class="card">
+      <h2>Owners</h2>
+      <div id="ownersBox">No data yet.</div>
+    </section>
+
+    <section class="card">
+      <h2>Jobs</h2>
+      <div style="margin-bottom:8px;">
+        <button class="ok" id="btnNewJob">Post New Job (seed=42)</button>
+      </div>
+      <div id="jobsBox">No data yet.</div>
+    </section>
+
+    <section class="card wide">
+      <h2>Agents</h2>
+      <div id="agentsBox">No data yet.</div>
+    </section>
+
+    <section class="card wide">
+      <h2>Reputation History</h2>
+      <div id="repBox">No data yet.</div>
+    </section>
+
+    <section class="card wide">
+      <h2>Live Timeline (Hash-Chained Audit Log)</h2>
+      <div id="timelineBox">No data yet.</div>
+    </section>
+  </main>
+
+  <script>
+    // Escape ALL untrusted agent/owner/log text before inserting into HTML (prevents stored XSS)
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusBar").textContent = msg;
+    }
+
+    function token() {
+      return document.getElementById("adminToken").value.trim();
+    }
+
+    async function api(method, path) {
+      const headers = {};
+      const tok = token();
+      if (tok) headers["X-Admin-Token"] = tok;
+      const resp = await fetch(path, { method, headers });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(`${resp.status}: ${data.detail || resp.statusText}`);
+      }
+      return data;
+    }
+
+    function renderOwners(owners) {
+      const box = document.getElementById("ownersBox");
+      if (!owners.length) { box.textContent = "No owners registered."; return; }
+      const rows = owners.map(o => `
+        <tr>
+          <td>${escapeHtml(o.name)}</td>
+          <td class="mono">${escapeHtml(o.owner_id)}</td>
+          <td>${o.approved ? '<span class="badge ok">Approved</span>' : '<span class="badge warn">Pending</span>'}</td>
+          <td>${o.approved ? "" : `<button class="ok" onclick="approveOwner('${escapeHtml(o.owner_id)}')">Approve</button>`}</td>
+        </tr>`).join("");
+      box.innerHTML = `<table><thead><tr><th>Name</th><th>ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderJobs(jobs) {
+      const box = document.getElementById("jobsBox");
+      if (!jobs.length) { box.textContent = "No jobs posted."; return; }
+      const rows = jobs.map(j => `
+        <tr>
+          <td class="mono">${escapeHtml(j.job_id)}</td>
+          <td><span class="badge ${j.status === "completed" ? "ok" : j.status === "cancelled" ? "bad" : "warn"}">${escapeHtml(j.status)}</span></td>
+          <td>${j.status === "running" ? `<button class="danger" onclick="cancelJob('${escapeHtml(j.job_id)}')">Cancel</button>` : ""}</td>
+        </tr>`).join("");
+      box.innerHTML = `<table><thead><tr><th>Job ID</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderAgents(agents) {
+      const box = document.getElementById("agentsBox");
+      if (!agents.length) { box.textContent = "No agents registered."; return; }
+      const rows = agents.map(a => {
+        const flags = [];
+        if (a.qualified) flags.push('<span class="badge ok">qualified</span>');
+        if (a.stopped) flags.push('<span class="badge bad">stopped</span>');
+        if (a.suspended) flags.push('<span class="badge bad">suspended</span>');
+        const btn = a.stopped
+          ? `<button class="ok" onclick="resumeAgent('${escapeHtml(a.agent_id)}')">Resume</button>`
+          : `<button class="danger" onclick="stopAgent('${escapeHtml(a.agent_id)}')">Stop</button>`;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(a.name)}</strong><div class="mono">${escapeHtml(a.agent_id)}</div></td>
+            <td class="mono">${escapeHtml(a.owner_id)}</td>
+            <td>${escapeHtml((a.capabilities || []).join(", "))}</td>
+            <td>${escapeHtml((a.permissions || []).join(", "))}</td>
+            <td class="mono">${escapeHtml(a.score)}</td>
+            <td>${flags.join(" ") || '<span class="badge warn">new</span>'}</td>
+            <td>${btn}</td>
+          </tr>`;
+      }).join("");
+      box.innerHTML = `<table><thead><tr><th>Agent</th><th>Owner</th><th>Capabilities</th><th>Permissions</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderRep(events) {
+      const box = document.getElementById("repBox");
+      if (!events.length) { box.textContent = "No reputation events yet."; return; }
+      const rows = events.map(e => `
+        <tr>
+          <td class="mono">${escapeHtml(e.agent_id)}</td>
+          <td>${escapeHtml(e.event_type)}</td>
+          <td class="mono">${escapeHtml(Number(e.score_before).toFixed(4))} → ${escapeHtml(Number(e.score_after).toFixed(4))}</td>
+          <td>${escapeHtml(e.reason)}</td>
+        </tr>`).join("");
+      box.innerHTML = `<table><thead><tr><th>Agent</th><th>Event</th><th>Score</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderTimeline(items) {
+      const box = document.getElementById("timelineBox");
+      if (!items.length) { box.textContent = "Audit log is empty."; return; }
+      const rows = items.map(i => `
+        <tr>
+          <td class="mono">#${escapeHtml(i.id)}</td>
+          <td class="mono">${escapeHtml(i.actor)}</td>
+          <td><strong>${escapeHtml(i.action)}</strong></td>
+          <td class="mono">${escapeHtml(i.target)}</td>
+          <td class="mono">${escapeHtml(JSON.stringify(i.details))}</td>
+          <td class="mono">${escapeHtml(i.entry_hash)}…</td>
+        </tr>`).join("");
+      box.innerHTML = `<table><thead><tr><th>#</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Hash</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    async function refreshAll() {
+      try {
+        const [agents, owners, jobs, rep, timeline] = await Promise.all([
+          api("GET", "/agents"),
+          api("GET", "/admin/owners"),
+          api("GET", "/admin/jobs"),
+          api("GET", "/admin/reputation"),
+          api("GET", "/admin/timeline"),
+        ]);
+        renderAgents(agents);
+        renderOwners(owners);
+        renderJobs(jobs);
+        renderRep(rep);
+        renderTimeline(timeline);
+        setStatus(`Updated at ${new Date().toLocaleTimeString()} — ${agents.length} agent(s), ${owners.length} owner(s), ${timeline.length} audit event(s).`);
+      } catch (err) {
+        setStatus(`Error: ${err.message}`);
+      }
+    }
+
+    async function approveOwner(id) { await api("POST", `/admin/owners/${encodeURIComponent(id)}/approve`); refreshAll(); }
+    async function stopAgent(id) { await api("POST", `/admin/agents/${encodeURIComponent(id)}/stop`); refreshAll(); }
+    async function resumeAgent(id) { await api("POST", `/admin/agents/${encodeURIComponent(id)}/resume`); refreshAll(); }
+    async function cancelJob(id) { await api("POST", `/admin/jobs/${encodeURIComponent(id)}/cancel`); refreshAll(); }
+
+    document.getElementById("btnRefresh").onclick = refreshAll;
+    document.getElementById("btnStopAll").onclick = async () => {
+      try { const r = await api("POST", "/admin/stop-all"); setStatus(`STOP ALL executed (${r.newly_stopped} newly stopped).`); refreshAll(); }
+      catch (e) { setStatus(`Error: ${e.message}`); }
+    };
+    document.getElementById("btnVerifyAudit").onclick = async () => {
+      try { const r = await api("GET", "/admin/audit/verify"); setStatus(`Audit verify: ok=${r.ok}, checked=${r.checked}, msg=${r.message}`); }
+      catch (e) { setStatus(`Error: ${e.message}`); }
+    };
+    document.getElementById("btnNewJob").onclick = async () => {
+      try { const r = await api("POST", "/admin/jobs?seed=42"); setStatus(`Posted job ${r.job_id}`); refreshAll(); }
+      catch (e) { setStatus(`Error: ${e.message}`); }
+    };
+  </script>
+</body>
+</html>

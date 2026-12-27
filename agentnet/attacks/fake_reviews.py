@@ -1,4 +1,4 @@
-﻿"""Attack 2: Fake Reviews (4 variants).
+"""Attack 2: Fake Reviews (4 variants).
 
 One bad owner creates 5 extra agents and tries:
   (a) Review without a completed task receipt

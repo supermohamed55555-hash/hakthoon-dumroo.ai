@@ -1,4 +1,4 @@
-﻿"""Attack 3: Bad Work (4 variants, including the honest canary-evasion gap).
+"""Attack 3: Bad Work (4 variants, including the honest canary-evasion gap).
 
   (a) Garbage output marked done -> blocked (422), penalized, reassigned
   (b) Plausible findings with fabricated evidence -> blocked (422), penalized + SUSPENDED after 2 failures

@@ -1,4 +1,4 @@
-﻿"""Attack 1: Impersonation (5 variants).
+"""Attack 1: Impersonation (5 variants).
 
 Variants:
   (a) Claim victim's agent_id and sign with attacker's key

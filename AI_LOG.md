@@ -60,3 +60,15 @@ Real events only. Updated at the end of every phase.
   - Ran `python -m agentnet attack all`: Impersonation a–e BLOCKED, Fake Reviews a–d BLOCKED, Bad Work a–c BLOCKED (with reassignment and suspension at `0.10`), and Bad Work (d) truthfully reported as `GOT THROUGH`.
 - **Issues / Catches:** None during Phase 5 test execution.
 - **Changed / Rejected:** None; waiting for user `"next"` before Phase 6.
+
+## Phase 6 — Human Control, Dashboard, `serve`, `audit verify` (2026-12-27)
+- **Asked:** Continue to Phase 6.
+- **Produced:**
+  - Implemented `agentnet/hub/control.py` (`stop_agent`, `resume_agent`, `stop_all_agents`, `cancel_job`, `list_owners`, `list_jobs`, `get_timeline`).
+  - Built single-page plain HTML/JS dashboard `agentnet/web/index.html` with `escapeHtml()` escaping on all dynamic text (prevents stored XSS), admin token input (not hardcoded), Approve / Stop / Resume / Stop ALL / Post New Job / Cancel Job / Verify Audit Chain buttons.
+  - Added Phase 6 endpoints (`GET /`, `POST /admin/stop-all`, `POST /admin/jobs/{job_id}/cancel`, `GET /admin/owners`, `GET /admin/jobs`, `GET /admin/timeline`) to `agentnet/hub/app.py`.
+  - Added `python -m agentnet serve` and `python -m agentnet audit verify` to `agentnet/__main__.py`.
+  - Added `tests/test_phase6_control_audit.py`. Verified: `pytest -v` → **25 passed, 1 warning in 4.29s**.
+  - Verified: `python -m agentnet audit verify --db "$env:TEMP\agentnet_demo.db"` → `[Audit Verify] ok=True checked=25 message=OK`.
+- **Issues / Catches:** None during Phase 6 execution.
+- **Changed / Rejected:** None; waiting for user `"next"` before Phase 7/8 (hardening, README, final 1-page DESIGN.md, demo script, secret scan).

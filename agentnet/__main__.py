@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -15,8 +16,10 @@ from agentnet.agents.base import HubClient, create_and_register_agent, create_an
 from agentnet.agents.detector_agent import run_detector_worker
 from agentnet.agents.parser_agent import run_parser_worker
 from agentnet.agents.reporter_agent import run_reporter_worker
-from agentnet.config import DEFAULT_HOST
+from agentnet.config import DEFAULT_DB_PATH, DEFAULT_HOST, DEFAULT_PORT
 from agentnet.hub.app import create_app
+from agentnet.hub.audit import verify_audit_chain
+from agentnet.hub.db import init_db
 
 
 def _wait_for_hub(hub_url: str, timeout: float = 8.0) -> None:
@@ -175,6 +178,16 @@ def main() -> None:
     atk_p = sub.add_parser("attack", help="Run security attacks against AgentNet.")
     atk_p.add_argument("name", choices=("impersonation", "fake-reviews", "bad-work", "all"))
 
+    srv_p = sub.add_parser("serve", help="Start the Hub + Human Control Dashboard on 127.0.0.1.")
+    srv_p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    srv_p.add_argument("--db", default=DEFAULT_DB_PATH)
+    srv_p.add_argument("--clean", action="store_true", help="Start from a fresh database.")
+
+    aud_p = sub.add_parser("audit", help="Audit log utilities.")
+    aud_sub = aud_p.add_subparsers(dest="audit_cmd")
+    aud_ver = aud_sub.add_parser("verify", help="Verify hash chain integrity of audit_log.")
+    aud_ver.add_argument("--db", default=DEFAULT_DB_PATH)
+
     # Internal subprocess helpers (cross-platform, no multiprocessing spawn pickling)
     hub_p = sub.add_parser("_hub")
     hub_p.add_argument("--db", required=True)
@@ -199,6 +212,26 @@ def main() -> None:
             run_fake_reviews_attack()
         if args.name in ("bad-work", "all"):
             run_bad_work_attack()
+    elif args.command == "serve":
+        if args.clean:
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(f"{args.db}{suffix}")
+                if p.exists():
+                    p.unlink()
+        admin_token = os.environ.get("AGENTNET_ADMIN_TOKEN") or secrets.token_urlsafe(24)
+        print(f"[AgentNet] Dashboard:   http://{DEFAULT_HOST}:{args.port}/")
+        print(f"[AgentNet] Database:    {args.db}")
+        print(f"[AgentNet] Admin Token: {admin_token}")
+        app = create_app(db_path=args.db, admin_token=admin_token)
+        uvicorn.run(app, host=DEFAULT_HOST, port=args.port, log_level="warning")
+    elif args.command == "audit" and args.audit_cmd == "verify":
+        if not Path(args.db).exists():
+            print(f"[Audit] Database not found: {args.db}")
+            sys.exit(1)
+        conn = init_db(args.db)
+        ok, checked, msg = verify_audit_chain(conn)
+        print(f"[Audit Verify] ok={ok} checked={checked} message={msg}")
+        sys.exit(0 if ok else 2)
     elif args.command == "_hub":
         app = create_app(db_path=args.db, admin_token=os.environ.get("AGENTNET_ADMIN_TOKEN"))
         uvicorn.run(app, host=DEFAULT_HOST, port=args.port, log_level="warning")

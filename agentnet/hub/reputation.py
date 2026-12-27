@@ -1,4 +1,4 @@
-﻿"""Reputation engine for AgentNet.
+"""Reputation engine for AgentNet.
 
 Formula:
   base_score = (good + REPUTATION_PRIOR_GOOD) / (good + bad + REPUTATION_PRIOR_TOTAL)

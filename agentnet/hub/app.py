@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse
 
 from agentnet.common.models import (
     AgentRegisterRequest,
@@ -20,6 +21,16 @@ from agentnet.common.models import (
 from agentnet.config import DEFAULT_DB_PATH
 from agentnet.hub.audit import append_audit, verify_audit_chain
 from agentnet.hub.auth import verify_admin_token, verify_agent_request
+from agentnet.hub.control import (
+    ControlError,
+    cancel_job,
+    get_timeline,
+    list_jobs,
+    list_owners,
+    resume_agent,
+    stop_agent,
+    stop_all_agents,
+)
 from agentnet.hub.db import init_db
 from agentnet.hub.discovery import discover_partners, list_discovery_logs
 from agentnet.hub.registry import (
@@ -57,6 +68,11 @@ def create_app(
 
     def _path_with_query(request: Request) -> str:
         return request.url.path + (f"?{request.url.query}" if request.url.query else "")
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard() -> HTMLResponse:
+        html_path = Path(__file__).resolve().parent.parent / "web" / "index.html"
+        return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -341,5 +357,35 @@ def create_app(
     def api_reputation_history(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
         verify_admin_token(x_admin_token, token)
         return list_reputation_events(conn)
+
+    # --- Phase 6: Human Control Endpoints ---
+
+    @app.post("/admin/stop-all")
+    def api_stop_all(x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        verify_admin_token(x_admin_token, token)
+        return stop_all_agents(conn)
+
+    @app.post("/admin/jobs/{job_id}/cancel")
+    def api_cancel_job(job_id: str, x_admin_token: str | None = Header(default=None)) -> dict[str, Any]:
+        verify_admin_token(x_admin_token, token)
+        try:
+            return cancel_job(conn, job_id)
+        except ControlError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.get("/admin/owners")
+    def api_list_owners(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+        verify_admin_token(x_admin_token, token)
+        return list_owners(conn)
+
+    @app.get("/admin/jobs")
+    def api_list_jobs(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+        verify_admin_token(x_admin_token, token)
+        return list_jobs(conn)
+
+    @app.get("/admin/timeline")
+    def api_timeline(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+        verify_admin_token(x_admin_token, token)
+        return get_timeline(conn)
 
     return app
