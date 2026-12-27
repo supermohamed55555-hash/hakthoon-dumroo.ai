@@ -1,4 +1,4 @@
-﻿"""Append-only, hash-chained audit log for AgentNet."""
+"""Append-only, hash-chained audit log for AgentNet."""
 
 import sqlite3
 import time

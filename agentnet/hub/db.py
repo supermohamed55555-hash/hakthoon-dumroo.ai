@@ -1,4 +1,4 @@
-﻿"""SQLite database initialization and connection helpers."""
+"""SQLite database initialization and connection helpers."""
 
 import sqlite3
 from pathlib import Path

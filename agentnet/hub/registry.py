@@ -1,4 +1,4 @@
-﻿"""Owner and agent registration with Ed25519 proof of possession and name uniqueness."""
+"""Owner and agent registration with Ed25519 proof of possession and name uniqueness."""
 
 import json
 import sqlite3

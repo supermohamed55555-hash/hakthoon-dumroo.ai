@@ -1,4 +1,4 @@
-﻿"""Request authentication (Ed25519 signature, clock skew, replay protection, permissions)."""
+"""Request authentication (Ed25519 signature, clock skew, replay protection, permissions)."""
 
 import hmac
 import json

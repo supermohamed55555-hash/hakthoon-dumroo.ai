@@ -1,4 +1,4 @@
-﻿"""Cryptographic helpers (Ed25519, SHA-256, request signing, name normalization)."""
+"""Cryptographic helpers (Ed25519, SHA-256, request signing, name normalization)."""
 
 import base64
 import hashlib

@@ -25,3 +25,14 @@ Real events only. Updated at the end of every phase.
   - `python`/`winget` in the sandbox hit WindowsApps reparse-point restrictions; running the version check and `pip install` outside the sandbox succeeded immediately, and running `pytest` directly via the real `pythoncore-3.15-64\python.exe` path works inside the sandbox.
   - Starlette emitted a deprecation warning for `TestClient` with `httpx` (`httpx2` suggested), harmless for functionality.
 - **Changed / Rejected:** None; waiting for user `"next"` before Phase 3.
+
+## Phase 3 — Profiles, Discovery, Task States, Agent Polling (2026-12-27)
+- **Asked:** Move to Phase 3 and include hands-on instructions so the user can test and understand each phase.
+- **Produced:**
+  - Implemented `agentnet/hub/discovery.py` (eligibility checks, deterministic ranking by `score DESC, active_tasks ASC, agent_id ASC`, and full `discovery_logs` explaining why each partner was chosen and which candidates were rejected).
+  - Implemented `agentnet/hub/tasks.py` (deterministic qualification challenge, task delegation, inbox polling, submission restricted strictly to the assigned agent, receipt IDs).
+  - Implemented `agentnet/agents/base.py` (`HubClient` signed HTTP wrapper + owner/agent registration helpers).
+  - Added Phase 3 endpoints to `agentnet/hub/app.py` and models to `agentnet/common/models.py`.
+  - Added `tests/test_phase3_discovery_tasks.py`. Ran `pytest -v`: **14 passed, 1 warning in 2.58s**.
+- **Issues / Catches:** None.
+- **Changed / Rejected:** None; waiting for user `"next"` before Phase 4.

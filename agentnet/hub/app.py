@@ -1,5 +1,6 @@
-﻿"""FastAPI Hub application (Phase 2: Identity, Registration, Signed Requests)."""
+"""FastAPI Hub application (Phase 2: Identity, Registration, Signed Requests)."""
 
+import json
 import os
 import secrets
 from pathlib import Path
@@ -7,17 +8,34 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 
-from agentnet.common.models import AgentRegisterRequest, OwnerRegisterRequest
+from agentnet.common.models import (
+    AgentRegisterRequest,
+    DelegateTaskRequest,
+    DiscoverRequest,
+    OwnerRegisterRequest,
+    QualificationSubmitRequest,
+    SubmitTaskRequest,
+)
 from agentnet.config import DEFAULT_DB_PATH
 from agentnet.hub.audit import append_audit, verify_audit_chain
 from agentnet.hub.auth import verify_admin_token, verify_agent_request
 from agentnet.hub.db import init_db
+from agentnet.hub.discovery import discover_partners, list_discovery_logs
 from agentnet.hub.registry import (
     RegistryError,
     approve_owner,
     list_agents,
     register_agent,
     register_owner,
+)
+from agentnet.hub.tasks import (
+    TaskError,
+    create_qualification_task,
+    create_task,
+    get_inbox,
+    get_task,
+    submit_qualification,
+    submit_task_result,
 )
 
 
@@ -139,5 +157,131 @@ def create_app(
         verify_admin_token(x_admin_token, token)
         ok, count, msg = verify_audit_chain(conn)
         return {"ok": ok, "checked": count, "message": msg}
+
+    # --- Phase 3: Qualification, Discovery, Tasks, Inbox Polling ---
+
+    @app.post("/qualification/request")
+    async def api_qualification_request(request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+        )
+        return create_qualification_task(conn, agent["agent_id"])
+
+    @app.post("/qualification/submit")
+    async def api_qualification_submit(request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+        )
+        req = QualificationSubmitRequest.model_validate(json.loads(body.decode("utf-8")))
+        try:
+            return submit_qualification(conn, agent["agent_id"], req.task_id, req.answer)
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.post("/discover")
+    async def api_discover(request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+        )
+        req = DiscoverRequest.model_validate(json.loads(body.decode("utf-8")))
+        return discover_partners(
+            conn,
+            capability=req.capability,
+            requester_id=agent["agent_id"],
+            requester_owner_id=agent["owner_id"],
+            different_owner_only=req.different_owner_only,
+            required_task_type=req.required_task_type,
+        )
+
+    @app.post("/tasks/delegate")
+    async def api_delegate_task(request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+            required_permission="delegate",
+        )
+        req = DelegateTaskRequest.model_validate(json.loads(body.decode("utf-8")))
+        try:
+            return create_task(
+                conn,
+                stage=req.stage,
+                task_type=req.task_type,
+                requester_id=agent["agent_id"],
+                assignee_id=req.assignee_id,
+                payload=req.payload,
+                job_id=req.job_id,
+            )
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.get("/agents/{agent_id}/inbox")
+    async def api_agent_inbox(agent_id: str, request: Request) -> list[dict[str, Any]]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+        )
+        if agent["agent_id"] != agent_id:
+            raise HTTPException(status_code=403, detail="Cannot read another agent's inbox")
+        return get_inbox(conn, agent_id)
+
+    @app.post("/tasks/{task_id}/submit")
+    async def api_submit_task(task_id: str, request: Request) -> dict[str, Any]:
+        body = await request.body()
+        agent = verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+            required_permission="accept_task",
+        )
+        req = SubmitTaskRequest.model_validate(json.loads(body.decode("utf-8")))
+        try:
+            return submit_task_result(conn, task_id, agent["agent_id"], req.result)
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.get("/tasks/{task_id}")
+    async def api_get_task(task_id: str, request: Request) -> dict[str, Any]:
+        body = await request.body()
+        verify_agent_request(
+            conn,
+            method=request.method,
+            path_with_query=_path_with_query(request),
+            body_bytes=body,
+            headers=request.headers,
+        )
+        try:
+            return get_task(conn, task_id)
+        except TaskError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    @app.get("/admin/discovery-logs")
+    def api_discovery_logs(x_admin_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+        verify_admin_token(x_admin_token, token)
+        return list_discovery_logs(conn)
 
     return app
