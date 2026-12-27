@@ -13,3 +13,15 @@ Real events only. Updated at the end of every phase.
   - User added two design requirements: (1) owner registration must prove possession of the owner private key; (2) document the same-machine SQLite exposure limit (agents must only use HTTP).
   - User provided the GitHub repository URL (`https://github.com/supermohamed55555-hash/hakthoon-dumroo.ai.git`).
   - Verified environment: Python was not yet installed on PATH (only Windows Store aliases) and git `user.name`/`user.email` were not yet configured.
+
+## Phase 2 — Keys, Registration, Signed Requests, Replay Protection (2026-12-27)
+- **Asked:** Verify Python and git, commit Phase 1, install dependencies, update design notes (`<= 0.10`, owner PoP, same-machine SQLite limit), and build Phase 2 with all negative auth tests.
+- **Produced:**
+  - Located real Python 3.15.2 executable (`C:\Users\EL-YaMaMa\AppData\Local\Python\pythoncore-3.15-64\python.exe`) behind the WindowsApps alias, installed `requirements.txt` dependencies.
+  - Added GitHub remote `origin` and committed Phase 1 (`a6f0443`).
+  - Implemented `agentnet/common/crypto.py`, `agentnet/common/models.py`, `agentnet/hub/db.py`, `agentnet/hub/audit.py`, `agentnet/hub/registry.py`, `agentnet/hub/auth.py`, `agentnet/hub/app.py`, and `tests/test_phase2_auth.py`.
+  - Ran `pytest -v`: **10 passed, 1 warning in 2.66s** (covering positive registration/signing plus negative tests for bad owner/agent PoP, lookalike names, bad signature with victim score unchanged, replayed nonce, expired timestamp, modified body, stopped agent, and missing permission).
+- **Issues / Catches:**
+  - `python`/`winget` in the sandbox hit WindowsApps reparse-point restrictions; running the version check and `pip install` outside the sandbox succeeded immediately, and running `pytest` directly via the real `pythoncore-3.15-64\python.exe` path works inside the sandbox.
+  - Starlette emitted a deprecation warning for `TestClient` with `httpx` (`httpx2` suggested), harmless for functionality.
+- **Changed / Rejected:** None; waiting for user `"next"` before Phase 3.
